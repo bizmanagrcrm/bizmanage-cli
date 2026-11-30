@@ -456,6 +456,24 @@ bizmanage pull --report sales-summary --page /dashboards/team-overview
 
 > Pull safety: If local changes are detected, the pull is blocked to avoid overwriting your work. Commit and push your changes first, or rerun with `-f` to forcefully overwrite local files (the CLI clears its hash cache in force mode so every pulled file is rewritten).
 
+### `bizmanage delete`
+
+Move a custom page or backend script on one instance to its Recycle Bin.
+Use the exact page URL slug or script name and explicitly select a login alias.
+
+```bash
+bizmanage delete page operations-dashboard --alias staging --dry-run
+bizmanage delete script nightly_sync --alias staging
+```
+
+`--dry-run` looks up the live target and shows the impact. For an actual
+deletion, type `y` or `yes` and press Enter in an interactive terminal. Page deletion affects every
+version at that URL. Script deletion deactivates the script and stops its
+scheduled jobs. The instance enforces the current deletion permissions.
+
+Local project files stay in place. If the deletion is intended to be
+permanent, review those files before a subsequent push.
+
 ### `bizmanage push`
 
 Push local customizations to Bizmanage platform with validation and testing. By default, only pushes changed files for faster deployment.

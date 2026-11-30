@@ -166,6 +166,14 @@ export interface BizmanagePageResponse {
   max_version?: number;
 }
 
+export type DeletableCustomizationType = 'page' | 'script';
+
+export interface DeletableCustomization {
+  id: number;
+  name: string;
+  label: string;
+}
+
 /**
  * API response interface for report from /restapi/c-reports/list-with-sql
  */
@@ -542,6 +550,39 @@ export class ApiService {
         stack: error instanceof Error ? error.stack : undefined
       });
       throw error;
+    }
+  }
+
+  async findDeleteTarget(type: DeletableCustomizationType, name: string): Promise<DeletableCustomization> {
+    const endpoint = type === 'page' ? '/restapi/admin/custom-pages/all' : '/restapi/be-scripts/list';
+    const { data } = await this.client.get<Array<BizmanagePageResponse | BizmanageScriptResponse>>(
+      endpoint,
+      { maxRedirects: 0 }
+    );
+    if (!Array.isArray(data)) {
+      throw new Error(`Unexpected response while looking up the ${type}.`);
+    }
+    const matches = data.filter(resource => (type === 'page' ? (resource as BizmanagePageResponse).url : resource.name) === name);
+    if (matches.length === 0) {
+      throw new Error(`No ${type} matches "${name}" on this instance.`);
+    }
+    if (matches.length > 1) {
+      throw new Error(`Multiple ${type}s match "${name}". No resource was selected.`);
+    }
+    const resource = matches[0];
+    const id = Number(resource.id);
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      throw new Error(`The API did not return a valid ID for ${type} "${name}".`);
+    }
+    return { id, name, label: resource.name };
+  }
+
+  async deleteCustomization(type: DeletableCustomizationType, id: number): Promise<void> {
+    const response = type === 'page'
+      ? await this.client.delete(`/restapi/custom-pages/${id}`, { maxRedirects: 0 })
+      : await this.client.post(`/restapi/be-scripts/delete/${id}`, undefined, { maxRedirects: 0 });
+    if (response.data?.success !== true) {
+      throw new Error(`The instance did not confirm the ${type} deletion. Check the resource before retrying.`);
     }
   }
 

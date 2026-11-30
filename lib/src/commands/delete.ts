@@ -1,0 +1,69 @@
+import axios from 'axios';
+import { Argument, Command } from 'commander';
+import { createInterface } from 'node:readline/promises';
+import { AuthService } from '../services/auth.js';
+import { ApiService, DeletableCustomizationType } from '../services/api.js';
+
+interface DeleteOptions {
+  alias: string;
+  dryRun?: boolean;
+}
+
+export const deleteCommand = new Command('delete')
+  .description('Move a custom page or backend script to the BizManage Recycle Bin')
+  .addArgument(new Argument('<type>', 'Customization type').choices(['page', 'script']))
+  .argument('<name>', 'Exact page URL slug or backend script name')
+  .requiredOption('-a, --alias <alias>', 'Authentication alias for the target instance')
+  .option('--dry-run', 'Preview the target and impact without deleting')
+  .action(async (type: DeletableCustomizationType, name: string, options: DeleteOptions) => {
+    try {
+      const config = await new AuthService().getConfig(options.alias);
+      if (!config) {
+        throw new Error(`No configuration found for alias "${options.alias}". Run "bizmanage login" first.`);
+      }
+
+      const api = new ApiService(config);
+      const target = await api.findDeleteTarget(type, name);
+      console.log(`Instance: ${options.alias} (${config.instanceUrl})`);
+      console.log(`Target: ${type} "${target.name}" (ID ${target.id})`);
+      if (target.label && target.label !== target.name) {
+        console.log(`Name: ${target.label}`);
+      }
+      console.log(type === 'page'
+        ? 'Impact: Move all versions at this URL to the Recycle Bin.'
+        : 'Impact: Deactivate the script, stop its scheduled jobs, and move it to the Recycle Bin.');
+
+      if (options.dryRun) {
+        console.log('Dry run. No deletion was requested.');
+        return;
+      }
+      if (!process.stdin.isTTY || !process.stdout.isTTY) {
+        throw new Error('Deletion requires an interactive terminal. Use --dry-run to preview.');
+      }
+
+      const prompt = createInterface({ input: process.stdin, output: process.stdout });
+      let answer: string;
+      try {
+        answer = await prompt.question('Proceed with deletion? Type y or yes and press Enter [default: No]: ');
+      } finally {
+        prompt.close();
+      }
+      if (!/^(y|yes)$/i.test(answer)) {
+        console.log('Deletion cancelled.');
+        return;
+      }
+
+      const current = await api.findDeleteTarget(type, name);
+      if (current.id !== target.id) {
+        throw new Error('The target changed after the preview. Run the command again.');
+      }
+      await api.deleteCustomization(type, target.id);
+      console.log(`Moved ${type} "${target.name}" to the Recycle Bin.`);
+    } catch (error) {
+      const detail = axios.isAxiosError(error)
+        ? error.response?.data?.message || error.response?.data?.error || error.message
+        : error instanceof Error ? error.message : String(error);
+      console.error(`Delete failed: ${detail}`);
+      process.exitCode = 1;
+    }
+  });
