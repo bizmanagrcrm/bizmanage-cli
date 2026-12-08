@@ -12,7 +12,7 @@ import { ApiService } from '../dist/services/api.js';
 const run = promisify(execFile);
 const bin = fileURLToPath(new URL('../bin/index.js', import.meta.url));
 
-test('page and script deletion use live IDs and the existing core routes', async (t) => {
+test('customization deletion uses live IDs and the existing core routes', async (t) => {
   const requests = [];
   const server = createServer((req, res) => {
     requests.push(`${req.method} ${req.url}`);
@@ -26,7 +26,20 @@ test('page and script deletion use live IDs and the existing core routes', async
         { id: 25, name: 'duplicate' }
       ],
       'DELETE /restapi/custom-pages/12': { success: true },
-      'POST /restapi/be-scripts/delete/23': { success: true }
+      'POST /restapi/be-scripts/delete/23': { success: true },
+      'GET /restapi/c-reports/delete-target?internal_name=monthly_revenue': [
+        { id: 34, internal_name: 'monthly_revenue', display_name: 'Monthly Revenue' }
+      ],
+      'GET /restapi/c-reports/delete-target?internal_name=duplicate': [
+        { id: 35, internal_name: 'duplicate' },
+        { id: 36, internal_name: 'duplicate' }
+      ],
+      'GET /restapi/customization/actions/custom.projects': { menus: [
+        { id: 45, action_name: 'send_reminder__c', title: 'Send Reminder' },
+        { id: 46, action_name: 'edit', is_system: true }
+      ] },
+      'DELETE /restapi/c-reports/34': { success: true },
+      'DELETE /restapi/customization/action/45': { success: true }
     };
     res.end(JSON.stringify(responses[requests.at(-1)] ?? { success: false }));
   });
@@ -74,6 +87,8 @@ test('page and script deletion use live IDs and the existing core routes', async
       if (output.includes('Proceed with deletion?')) child.child.stdin.end(answer + '\n');
     });
     const result = await child;
+    assert.ok(result.stdout.indexOf('Warning:') < result.stdout.indexOf('Proceed with deletion?'));
+    assert.match(result.stdout, /created by another user/);
     assert.match(result.stdout, confirmed ? /Moved script/ : /Deletion cancelled/);
     assert.equal(requests.slice(start).includes('POST /restapi/be-scripts/delete/23'), confirmed);
   }
@@ -89,4 +104,36 @@ test('page and script deletion use live IDs and the existing core routes', async
     'DELETE /restapi/custom-pages/12',
     'POST /restapi/be-scripts/delete/23'
   ]);
+
+  for (const [type, name, lookup, deletion] of [
+    ['report', 'monthly_revenue', 'GET /restapi/c-reports/delete-target?internal_name=monthly_revenue', 'DELETE /restapi/c-reports/34'],
+    ['action', 'custom.projects:send_reminder__c', 'GET /restapi/customization/actions/custom.projects', 'DELETE /restapi/customization/action/45']
+  ]) {
+    const args = [bin, 'delete', type, name, '--alias', 'staging'];
+    let start = requests.length;
+    const preview = await run(process.execPath, [...args, '--dry-run'], options);
+    assert.match(preview.stdout, /No deletion was requested/);
+    assert.deepEqual(requests.slice(start), [lookup]);
+    start = requests.length;
+    const child = run(process.execPath, ['--require', terminal, ...args], { ...options, timeout: 10000 });
+    child.child.stdout.on('data', (output) => {
+      if (output.includes('Proceed with deletion?')) child.child.stdin.end('yes\n');
+    });
+    const result = await child;
+    assert.match(result.stdout, new RegExp(`Moved ${type}`));
+    if (type === 'report') {
+      assert.match(result.stdout, /created by another user/);
+      assert.ok(result.stdout.indexOf('Warning:') < result.stdout.indexOf('Proceed with deletion?'));
+    } else {
+      assert.doesNotMatch(result.stdout, /created by another user/);
+    }
+    assert.deepEqual(requests.slice(start), [lookup, lookup, deletion]);
+  }
+
+  const start = requests.length;
+  await assert.rejects(api.findDeleteTarget('action', 'send_reminder__c'), /table:action/);
+  assert.equal(requests.length, start);
+  await assert.rejects(api.findDeleteTarget('action', 'custom.projects:edit'), /built in/);
+  await assert.rejects(api.findDeleteTarget('report', 'duplicate'), /Multiple reports/);
+  assert.ok(requests.slice(start).every(request => request.startsWith('GET ')));
 });

@@ -10,9 +10,9 @@ interface DeleteOptions {
 }
 
 export const deleteCommand = new Command('delete')
-  .description('Move a custom page or backend script to the BizManage Recycle Bin')
-  .addArgument(new Argument('<type>', 'Customization type').choices(['page', 'script']))
-  .argument('<name>', 'Exact page URL slug or backend script name')
+  .description('Move a page, backend script, report, or custom action to the BizManage Recycle Bin')
+  .addArgument(new Argument('<type>', 'Customization type').choices(['page', 'script', 'report', 'action']))
+  .argument('<name>', 'Exact page URL slug, script name, report internal name, or table:action')
   .requiredOption('-a, --alias <alias>', 'Authentication alias for the target instance')
   .option('--dry-run', 'Preview the target and impact without deleting')
   .action(async (type: DeletableCustomizationType, name: string, options: DeleteOptions) => {
@@ -29,9 +29,16 @@ export const deleteCommand = new Command('delete')
       if (target.label && target.label !== target.name) {
         console.log(`Name: ${target.label}`);
       }
-      console.log(type === 'page'
-        ? 'Impact: Move all versions at this URL to the Recycle Bin.'
-        : 'Impact: Deactivate the script, stop its scheduled jobs, and move it to the Recycle Bin.');
+      const impact = {
+        page: 'Move all versions at this URL to the Recycle Bin.',
+        script: 'Deactivate the script, stop its scheduled jobs, and move it to the Recycle Bin.',
+        report: 'Move the report to the Recycle Bin and make it unavailable to run.',
+        action: 'Move the custom action to the Recycle Bin. Deleting an action group detaches its children.'
+      };
+      console.log(`Impact: ${impact[type]}`);
+      if (type === 'report' || type === 'script') {
+        console.log('Warning: This API can delete a customization created by another user when your API account is an administrator.');
+      }
 
       if (options.dryRun) {
         console.log('Dry run. No deletion was requested.');

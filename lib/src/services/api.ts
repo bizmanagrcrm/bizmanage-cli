@@ -166,7 +166,7 @@ export interface BizmanagePageResponse {
   max_version?: number;
 }
 
-export type DeletableCustomizationType = 'page' | 'script';
+export type DeletableCustomizationType = 'page' | 'script' | 'report' | 'action';
 
 export interface DeletableCustomization {
   id: number;
@@ -554,15 +554,24 @@ export class ApiService {
   }
 
   async findDeleteTarget(type: DeletableCustomizationType, name: string): Promise<DeletableCustomization> {
-    const endpoint = type === 'page' ? '/restapi/admin/custom-pages/all' : '/restapi/be-scripts/list';
-    const { data } = await this.client.get<Array<BizmanagePageResponse | BizmanageScriptResponse>>(
-      endpoint,
-      { maxRedirects: 0 }
-    );
-    if (!Array.isArray(data)) {
+    const [table, action, ...extra] = type === 'action' ? name.split(':') : [];
+    if (type === 'action' && (!table?.trim() || !action?.trim() || extra.length)) {
+      throw new Error('Specify the exact action as table:action, for example custom.projects:send_reminder__c.');
+    }
+
+    const lookups = {
+      page: { endpoint: '/restapi/admin/custom-pages/all', key: 'url', label: 'name' },
+      script: { endpoint: '/restapi/be-scripts/list', key: 'name', label: 'name' },
+      report: { endpoint: `/restapi/c-reports/delete-target?internal_name=${encodeURIComponent(name)}`, key: 'internal_name', label: 'display_name' },
+      action: { endpoint: `/restapi/customization/actions/${encodeURIComponent(table ?? '')}`, key: 'action_name', label: 'title' }
+    };
+    const { endpoint, key, label } = lookups[type];
+    const { data } = await this.client.get(endpoint, { maxRedirects: 0 });
+    const resources = type === 'action' ? data?.menus : data;
+    if (!Array.isArray(resources)) {
       throw new Error(`Unexpected response while looking up the ${type}.`);
     }
-    const matches = data.filter(resource => (type === 'page' ? (resource as BizmanagePageResponse).url : resource.name) === name);
+    const matches = resources.filter(resource => resource?.[key] === (type === 'action' ? action : name));
     if (matches.length === 0) {
       throw new Error(`No ${type} matches "${name}" on this instance.`);
     }
@@ -570,17 +579,28 @@ export class ApiService {
       throw new Error(`Multiple ${type}s match "${name}". No resource was selected.`);
     }
     const resource = matches[0];
+    if (type === 'action' && resource.is_system) {
+      throw new Error(`Action "${name}" is built in. Only custom actions can be deleted.`);
+    }
     const id = Number(resource.id);
     if (!Number.isSafeInteger(id) || id <= 0) {
       throw new Error(`The API did not return a valid ID for ${type} "${name}".`);
     }
-    return { id, name, label: resource.name };
+    return { id, name, label: resource[label] };
   }
 
   async deleteCustomization(type: DeletableCustomizationType, id: number): Promise<void> {
-    const response = type === 'page'
-      ? await this.client.delete(`/restapi/custom-pages/${id}`, { maxRedirects: 0 })
-      : await this.client.post(`/restapi/be-scripts/delete/${id}`, undefined, { maxRedirects: 0 });
+    const endpoints = {
+      page: `/restapi/custom-pages/${id}`,
+      script: `/restapi/be-scripts/delete/${id}`,
+      report: `/restapi/c-reports/${id}`,
+      action: `/restapi/customization/action/${id}`
+    };
+    const response = await this.client.request({
+      method: type === 'script' ? 'POST' : 'DELETE',
+      url: endpoints[type],
+      maxRedirects: 0
+    });
     if (response.data?.success !== true) {
       throw new Error(`The instance did not confirm the ${type} deletion. Check the resource before retrying.`);
     }
