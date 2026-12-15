@@ -1,5 +1,6 @@
 import { Command } from 'commander';
 import chalk from 'chalk';
+import { createRequire } from 'node:module';
 import { loginCommand } from './commands/login.js';
 import { logoutCommand } from './commands/logout.js';
 import { initCommand } from './commands/init.js';
@@ -15,12 +16,13 @@ import { createViewCommand } from './commands/create-view.js';
 import { Logger, LogLevel, logger } from './utils/logger.js';
 
 const program = new Command();
+const { version } = createRequire(import.meta.url)('../package.json');
 
 export function cli() {
   program
     .name('bizmanage')
     .description('CLI tool for building customizations for the Bizmanage SaaS platform')
-    .version('1.0.0')
+    .version(version)
     .option('-v, --verbose', 'enable verbose output (INFO level)')
     .option('-vv, --very-verbose', 'enable very verbose output (DEBUG level)')
     .option('-vvv, --extra-verbose', 'enable extra verbose output (TRACE level)')

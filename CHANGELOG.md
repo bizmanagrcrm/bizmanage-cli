@@ -10,6 +10,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Initial development setup
 
+## [2.1.4]
+
+### Added
+- `bizmanage delete` moves pages, backend scripts, reports, and custom actions to the Recycle Bin on a selected instance. It supports a dry run and requires an explicit `yes` confirmation.
+- Report lookup and cross-owner deletion for reports and scripts require the core API changes in [core PR #267](https://github.com/bizmanagecrm/core-system/pull/267).
+
+### Fixed
+- `bizmanage --version` reports the installed package version.
+
 ## [1.0.0] - 2026-01-01
 
 ### Added
