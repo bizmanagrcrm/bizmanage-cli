@@ -456,6 +456,40 @@ bizmanage pull --report sales-summary --page /dashboards/team-overview
 
 > Pull safety: If local changes are detected, the pull is blocked to avoid overwriting your work. Commit and push your changes first, or rerun with `-f` to forcefully overwrite local files (the CLI clears its hash cache in force mode so every pulled file is rewritten).
 
+### `bizmanage delete`
+
+Move a page, backend script, report, or custom action on one instance to its Recycle Bin.
+Use the exact page URL slug, script name, report internal name, or `table:action` identifier.
+Explicitly select a login alias.
+
+```bash
+bizmanage delete page operations-dashboard --alias staging --dry-run
+bizmanage delete script nightly_sync --alias staging
+bizmanage delete report monthly_revenue --alias staging --dry-run
+bizmanage delete action custom.projects:send_reminder__c --alias staging
+```
+
+`--dry-run` looks up the live target and shows the impact. For an actual
+deletion, type the full word `yes` (case-insensitive) and press Enter in an interactive terminal. Page deletion affects every
+version at that URL. Script deletion deactivates the script and stops its
+scheduled jobs. Only genuine custom actions are eligible, and deleting an action group detaches its children.
+Report and action deletion require a core version with the corresponding soft-delete endpoints.
+An API administrator can soft-delete reports and scripts created by other users
+on core versions that support this permission. The CLI shows a warning before confirmation.
+
+`bizmanage delete` affects only the selected instance. Local files and the
+GitHub repository stay intact. Removing a file from Git also leaves the
+deployed customization in place.
+
+- **Retiring a customization from the project:** Remove its files in a regular
+  Git commit or pull request. Remove both the `.json` and `.sql` for a report.
+  For a custom action, remove its `.json` and its `.js` if it has one.
+  The files remain recoverable from Git history.
+- **Deleting from one instance only:** Keep the files if another instance still
+  needs them. Exclude the customization when pushing to the instance where you
+  deleted it. A later push can recreate it after it is permanently removed
+  from the Recycle Bin.
+
 ### `bizmanage push`
 
 Push local customizations to Bizmanage platform with validation and testing. By default, only pushes changed files for faster deployment.

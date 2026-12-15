@@ -5,6 +5,7 @@ import { logoutCommand } from './commands/logout.js';
 import { initCommand } from './commands/init.js';
 import { pullCommand } from './commands/pull.js';
 import { pushCommand } from './commands/push.js';
+import { deleteCommand } from './commands/delete.js';
 import { createTestCommand } from './commands/test.js';
 import { statusCommand } from './commands/status.js';
 import { statusDetailCommand } from './commands/status-detail.js';
@@ -73,6 +74,7 @@ export function cli() {
   program.addCommand(createTestCommand());
   program.addCommand(pullCommand);
   program.addCommand(pushCommand);
+  program.addCommand(deleteCommand);
   program.addCommand(validateCommand);
   program.addCommand(clearCacheCommand);
 
