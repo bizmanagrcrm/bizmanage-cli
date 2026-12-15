@@ -470,7 +470,7 @@ bizmanage delete action custom.projects:send_reminder__c --alias staging
 ```
 
 `--dry-run` looks up the live target and shows the impact. For an actual
-deletion, type `y` or `yes` and press Enter in an interactive terminal. Page deletion affects every
+deletion, type the full word `yes` (case-insensitive) and press Enter in an interactive terminal. Page deletion affects every
 version at that URL. Script deletion deactivates the script and stops its
 scheduled jobs. Only genuine custom actions are eligible, and deleting an action group detaches its children.
 Report and action deletion require a core version with the corresponding soft-delete endpoints.

@@ -71,11 +71,14 @@ test('customization deletion uses live IDs and the existing core routes', async 
     ['', false],
     ['ywrong', false],
     ['yes extra', false],
-    ['y', true],
+    ['\x03', false],
+    ['y', false],
+    ['Y', false],
+    ['YES', true],
     ['yes', true],
     ['y\x7f', false],
-    ['yx\x7f', true],
-    ['yx\x1b[D\x1b[3~', true]
+    ['yesx\x7f', true],
+    ['yesx\x1b[D\x1b[3~', true]
   ];
   for (const [answer, confirmed] of answers) {
     const start = requests.length;

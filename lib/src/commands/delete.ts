@@ -48,14 +48,29 @@ export const deleteCommand = new Command('delete')
         throw new Error('Deletion requires an interactive terminal. Use --dry-run to preview.');
       }
 
-      const prompt = createInterface({ input: process.stdin, output: process.stdout });
-      let answer: string;
+      // Let the Windows console edit the line without readline moving the cursor.
+      const prompt = createInterface({
+        input: process.stdin,
+        output: process.stdout,
+        terminal: process.platform !== 'win32' || typeof process.stdin.setRawMode !== 'function'
+      });
+      const controller = new AbortController();
+      const cancel = () => controller.abort();
+      process.once('SIGINT', cancel);
+      prompt.once('SIGINT', cancel);
+      let answer = '';
       try {
-        answer = await prompt.question('Proceed with deletion? Type y or yes and press Enter [default: No]: ');
+        answer = await prompt.question('Proceed with deletion? Type yes and press Enter [default: No]: ', {
+          signal: controller.signal
+        });
+      } catch (error) {
+        if (!controller.signal.aborted) throw error;
+        console.log();
       } finally {
+        process.removeListener('SIGINT', cancel);
         prompt.close();
       }
-      if (!/^(y|yes)$/i.test(answer)) {
+      if (answer.toLowerCase() !== 'yes') {
         console.log('Deletion cancelled.');
         return;
       }
